@@ -75,6 +75,7 @@ members = [
     "tokens/token-2022/immutable-owner/pinocchio/program",
     "tokens/token-2022/memo-transfer/pinocchio/program",
     "tokens/token-2022/cpi-guard/pinocchio/program",
+    "tokens/token-2022/group/pinocchio/program",
 ]
 resolver = "2"
 
