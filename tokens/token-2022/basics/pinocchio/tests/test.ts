@@ -22,6 +22,8 @@ import {
 import { assert } from 'chai';
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 
+// The compiled program artifact, produced by `build-and-test` into ./fixtures.
+// The npm scripts always run from the package root, so resolve from the cwd.
 const PROGRAM_SO = path.join(process.cwd(), 'tests', 'fixtures', 'token_2022_basics_pinocchio_program.so');
 
 // Instruction discriminators, matching `processor.rs`.
@@ -52,6 +54,8 @@ describe('Token-2022 Basics (Pinocchio)', () => {
 
     before(async () => {
         svm = new LiteSVM();
+        // The program derives its PDAs from the id it is invoked with, so any
+        // address works; a generated one keeps the test self-contained.
         programId = (await generateKeyPairSigner()).address;
         svm.addProgramFromFile(programId, PROGRAM_SO);
     });
@@ -90,7 +94,7 @@ describe('Token-2022 Basics (Pinocchio)', () => {
             programAddress: programId,
             data: new Uint8Array([CREATE_TOKEN, ...encoder.encode(TOKEN_NAME)]),
             accounts: [
-                { address: payer.address, role: AccountRole.WRITABLE_SIGNER, signer: payer },
+                { address: payer.address, role: AccountRole.WRITABLE_SIGNER as const, signer: payer },
                 { address: mintPda, role: AccountRole.WRITABLE },
                 { address: SYSTEM_PROGRAM_ADDRESS, role: AccountRole.READONLY },
                 { address: TOKEN_2022_PROGRAM_ADDRESS, role: AccountRole.READONLY },
@@ -108,7 +112,7 @@ describe('Token-2022 Basics (Pinocchio)', () => {
             programAddress: programId,
             data: new Uint8Array([CREATE_ASSOCIATED_TOKEN_ACCOUNT]),
             accounts: [
-                { address: payer.address, role: AccountRole.WRITABLE_SIGNER, signer: payer },
+                { address: payer.address, role: AccountRole.WRITABLE_SIGNER as const, signer: payer },
                 { address: mintPda, role: AccountRole.READONLY },
                 { address: payerAta, role: AccountRole.WRITABLE },
                 { address: SYSTEM_PROGRAM_ADDRESS, role: AccountRole.READONLY },
@@ -124,7 +128,7 @@ describe('Token-2022 Basics (Pinocchio)', () => {
             programAddress: programId,
             data: new Uint8Array([MINT_TOKEN, ...u64le(mintAmount)]),
             accounts: [
-                { address: payer.address, role: AccountRole.READONLY_SIGNER, signer: payer },
+                { address: payer.address, role: AccountRole.READONLY_SIGNER as const, signer: payer },
                 { address: mintPda, role: AccountRole.WRITABLE },
                 { address: payerAta, role: AccountRole.WRITABLE },
                 { address: TOKEN_2022_PROGRAM_ADDRESS, role: AccountRole.READONLY },
@@ -148,7 +152,7 @@ describe('Token-2022 Basics (Pinocchio)', () => {
             programAddress: programId,
             data: new Uint8Array([TRANSFER_TOKEN, ...u64le(transferAmount)]),
             accounts: [
-                { address: payer.address, role: AccountRole.WRITABLE_SIGNER, signer: payer },
+                { address: payer.address, role: AccountRole.WRITABLE_SIGNER as const, signer: payer },
                 { address: payerAta, role: AccountRole.WRITABLE },
                 { address: receiver.address, role: AccountRole.READONLY },
                 { address: receiverAta, role: AccountRole.WRITABLE },
@@ -178,7 +182,7 @@ describe('Token-2022 Basics (Pinocchio)', () => {
             programAddress: programId,
             data: new Uint8Array([CREATE_TOKEN_ACCOUNT]),
             accounts: [
-                { address: payer.address, role: AccountRole.WRITABLE_SIGNER, signer: payer },
+                { address: payer.address, role: AccountRole.WRITABLE_SIGNER as const, signer: payer },
                 { address: mintPda, role: AccountRole.READONLY },
                 { address: tokenAccountPda, role: AccountRole.WRITABLE },
                 { address: SYSTEM_PROGRAM_ADDRESS, role: AccountRole.READONLY },
@@ -202,7 +206,7 @@ describe('Token-2022 Basics (Pinocchio)', () => {
         const payer = await generateKeyPairSigner();
         svm.airdrop(payer.address, lamports(1_000_000_000n));
 
-        // 33 bytes — one over the per-seed maximum. The client can't even derive
+        // 33 bytes, one over the per-seed maximum. The client can't even derive
         // the PDA for such a seed, so pass a placeholder mint account: the
         // program's length guard rejects the instruction before it uses it.
         const longName = 'x'.repeat(33);
@@ -212,7 +216,7 @@ describe('Token-2022 Basics (Pinocchio)', () => {
             programAddress: programId,
             data: new Uint8Array([CREATE_TOKEN, ...encoder.encode(longName)]),
             accounts: [
-                { address: payer.address, role: AccountRole.WRITABLE_SIGNER, signer: payer },
+                { address: payer.address, role: AccountRole.WRITABLE_SIGNER as const, signer: payer },
                 { address: placeholderMint, role: AccountRole.WRITABLE },
                 { address: SYSTEM_PROGRAM_ADDRESS, role: AccountRole.READONLY },
                 { address: TOKEN_2022_PROGRAM_ADDRESS, role: AccountRole.READONLY },
@@ -226,5 +230,11 @@ describe('Token-2022 Basics (Pinocchio)', () => {
         );
         const result = svm.sendTransaction(await signTransactionMessageWithSigners(tx));
         assert.instanceOf(result, FailedTransactionMetadata, 'expected the oversized token name to be rejected');
+        // Rejected by the program's length guard (InvalidInstructionData on
+        // instruction 0), not by some later failure.
+        assert.equal(
+            result.err().toString(),
+            'TransactionErrorInstructionError { index: 0, error: InvalidInstructionData }',
+        );
     });
 });

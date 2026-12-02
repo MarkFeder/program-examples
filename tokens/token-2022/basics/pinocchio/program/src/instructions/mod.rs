@@ -13,8 +13,9 @@ pub use transfer_token::*;
 /// The SPL Token-2022 program ID
 /// (`TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`).
 ///
-/// There is no pinocchio crate for Token-2022 (only for the legacy SPL Token
-/// program), so its instructions are built by hand and CPI'd into this program.
+/// The Token-2022 instructions are built by hand below, to show their byte
+/// layout, and CPI'd into this program. The `pinocchio-token-2022` crate
+/// provides ready-made builders if you'd rather not.
 pub const TOKEN_2022_PROGRAM_ID: pinocchio::Address =
     pinocchio::Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 
@@ -26,11 +27,11 @@ pub const TOKEN_ACCOUNT_SEED: &[u8] = b"token-2022-token-account";
 /// side of `TransferChecked`, which re-verifies the decimals.
 pub const MINT_DECIMALS: u8 = 6;
 
-/// Size of a Token-2022 mint with no extensions — identical to a legacy SPL
+/// Size of a Token-2022 mint with no extensions, identical to a legacy SPL
 /// mint (82 bytes).
 pub const MINT_SIZE: usize = 82;
 
-/// Size of a Token-2022 token account with no extensions — identical to a legacy
+/// Size of a Token-2022 token account with no extensions, identical to a legacy
 /// SPL token account (165 bytes).
 pub const ACCOUNT_SIZE: usize = 165;
 
