@@ -21,7 +21,7 @@ const GROUP_POINTER_INITIALIZE: u8 = 0;
 
 /// Creates a Token-2022 mint carrying the `GroupPointer` extension. The mint is a
 /// PDA (`[b"group"]`) that points at itself as both the pointer authority and the
-/// group address — mirroring the anchor example, where the actual
+/// group address, mirroring the anchor example, where the actual
 /// `TokenGroupInitialize` is left out because the group/member data instructions
 /// aren't live on Token-2022 yet.
 ///
@@ -83,7 +83,7 @@ pub fn initialize_group(program_id: &Address, accounts: &mut [AccountView]) -> P
 /// Serializes an `InitializeGroupPointer` instruction (`[40, 0]`).
 ///
 /// Layout: `[40, 0] authority: Pubkey group_address: Pubkey`. Both are
-/// `OptionalNonZeroPubkey`s (32 bytes; all-zero means `None`) — here both are the
+/// `OptionalNonZeroPubkey`s (32 bytes; all-zero means `None`), here both are the
 /// mint itself.
 fn build_group_pointer_data(mint: &Address) -> Vec<u8> {
     let mut data = Vec::with_capacity(66);
