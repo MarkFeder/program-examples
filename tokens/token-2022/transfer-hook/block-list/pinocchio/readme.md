@@ -30,6 +30,8 @@ The modes are the following:
 
 Initializes the global `Config` account with a given authority to control the block list.
 
+Only the program's upgrade authority (by default whoever deployed it) can call `init`: it passes the program's `ProgramData` account, and `init` checks that its upgrade authority is the signer. Otherwise anyone could claim the block list between deploying the program and initializing it.
+
 ### block_wallet
 
 Adds a given wallet address to the blocked wallets. This creates a `WalletBlock` reccord account.

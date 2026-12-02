@@ -7,6 +7,29 @@ use pinocchio::{
 
 use crate::{load_mut_unchecked, BlockListError, Config, Discriminator, Transmutable};
 
+/// The upgradeable BPF loader, which owns every program's ProgramData account.
+const BPF_LOADER_UPGRADEABLE_ID: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
+
+/// Returns whether `program_data` is this program's ProgramData account and
+/// names `authority` as its upgrade authority.
+///
+/// ProgramData (`UpgradeableLoaderState::ProgramData`) starts with a u32 tag
+/// (3) and the u64 deploy slot, then the upgrade authority as an
+/// `Option<Pubkey>`: a 1-byte tag at offset 12 and the key at 13..45.
+fn is_upgrade_authority(program_data: &AccountView, authority: &AccountView) -> bool {
+    let (expected, _) = Address::find_program_address(&[crate::ID.as_ref()], &BPF_LOADER_UPGRADEABLE_ID);
+    if program_data.address() != &expected || !program_data.owned_by(&BPF_LOADER_UPGRADEABLE_ID) {
+        return false;
+    }
+    let Ok(data) = program_data.try_borrow() else {
+        return false;
+    };
+    data.len() >= 45
+        && data[0..4] == 3u32.to_le_bytes()
+        && data[12] == 1
+        && &data[13..45] == authority.address().as_ref()
+}
+
 pub struct Init<'a> {
     pub authority: &'a AccountView,
     pub config: &'a AccountView,
@@ -22,12 +45,19 @@ impl<'a> TryFrom<&'a [AccountView]> for Init<'a> {
     type Error = BlockListError;
 
     fn try_from(accounts: &'a [AccountView]) -> Result<Self, Self::Error> {
-        let [authority, config, system_program] = accounts else {
+        let [authority, config, program_data, system_program] = accounts else {
             return Err(BlockListError::NotEnoughAccounts);
         };
 
         if !authority.is_signer() {
             return Err(BlockListError::InvalidAuthority);
+        }
+
+        // Only the program's upgrade authority (by default whoever deployed it)
+        // may create the config. Otherwise anyone could claim the block list
+        // between deploying the program and initializing it.
+        if !is_upgrade_authority(program_data, authority) {
+            return Err(BlockListError::NotUpgradeAuthority);
         }
 
         /* do we really need to check this? its going to fail silently if not writable

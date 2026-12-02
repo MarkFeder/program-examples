@@ -148,9 +148,17 @@ async fn process_setup_extra_metas(
 }
 
 async fn process_init(rpc_client: &Arc<RpcClient>, payer: &Arc<dyn Signer>) -> Result<Signature, Box<dyn Error>> {
+    // The program's ProgramData account: init checks that its upgrade authority
+    // is the payer, so only whoever deployed the program can initialize it.
+    let program_data = Pubkey::find_program_address(
+        &[block_list_client::programs::BLOCK_LIST_ID.as_ref()],
+        &Pubkey::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111"),
+    )
+    .0;
     let ix = block_list_client::instructions::InitBuilder::new()
         .authority(payer.pubkey())
         .config(block_list_client::accounts::Config::find_pda().0)
+        .program_data(program_data)
         .instruction();
 
     let mut transaction = Transaction::new_unsigned(Message::new(&[ix], Some(&payer.pubkey())));

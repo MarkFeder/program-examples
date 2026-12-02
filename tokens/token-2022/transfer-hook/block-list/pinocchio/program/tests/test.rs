@@ -6,6 +6,10 @@ use solana_pubkey::Pubkey;
 use solana_transaction::Transaction;
 
 const PROGRAM_ID: Pubkey = Pubkey::from_str_const("BLoCKLSG2qMQ9YxEyrrKKAQzthvW4Lu8Eyv74axF6mf");
+const BPF_LOADER_UPGRADEABLE_ID: Pubkey = Pubkey::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
+
+// BlockListError::NotUpgradeAuthority, returned as Custom(12).
+const NOT_UPGRADE_AUTHORITY: u32 = 12;
 
 const INIT: u8 = 0xF1;
 const BLOCK_WALLET: u8 = 0xF2;
@@ -21,7 +25,24 @@ fn setup() -> (LiteSVM, Keypair) {
 
     let authority = Keypair::new();
     svm.airdrop(&authority.pubkey(), LAMPORTS_PER_SOL * 10).unwrap();
+    set_upgrade_authority(&mut svm, &authority.pubkey());
     (svm, authority)
+}
+
+fn program_data_address() -> Pubkey {
+    Pubkey::find_program_address(&[PROGRAM_ID.as_ref()], &BPF_LOADER_UPGRADEABLE_ID).0
+}
+
+/// `add_program` deploys through the upgradeable loader with no upgrade
+/// authority. Record `authority` in the ProgramData account, as a normal
+/// `solana program deploy` does for the deployer.
+fn set_upgrade_authority(svm: &mut LiteSVM, authority: &Pubkey) {
+    let mut account = svm.get_account(&program_data_address()).unwrap();
+    // UpgradeableLoaderState::ProgramData: u32 tag, u64 slot, then
+    // Option<Pubkey> as a 1-byte tag (offset 12) and the key (offset 13).
+    account.data[12] = 1;
+    account.data[13..45].copy_from_slice(authority.as_ref());
+    svm.set_account(program_data_address(), account).unwrap();
 }
 
 fn config_pda() -> Pubkey {
@@ -43,6 +64,7 @@ fn init_ix(authority: &Pubkey) -> Instruction {
         accounts: vec![
             AccountMeta::new(*authority, true),
             AccountMeta::new(config_pda(), false),
+            AccountMeta::new_readonly(program_data_address(), false),
             AccountMeta::new_readonly(solana_system_interface::program::ID, false),
         ],
         data: vec![INIT],
@@ -93,6 +115,42 @@ fn init_creates_config_with_authority() {
     assert_eq!(config.data[0], 0x01);
     assert_eq!(&config.data[1..33], authority.pubkey().as_ref());
     assert_eq!(blocked_wallets_count(&svm), 0);
+}
+
+#[test]
+fn init_rejects_a_signer_that_is_not_the_upgrade_authority() {
+    let (mut svm, _authority) = setup();
+    let stranger = Keypair::new();
+    svm.airdrop(&stranger.pubkey(), LAMPORTS_PER_SOL).unwrap();
+
+    let tx = Transaction::new_signed_with_payer(
+        &[init_ix(&stranger.pubkey())],
+        Some(&stranger.pubkey()),
+        &[&stranger],
+        svm.latest_blockhash(),
+    );
+    let failed = svm.send_transaction(tx).unwrap_err();
+    assert_eq!(format!("{:?}", failed.err), format!("InstructionError(0, Custom({NOT_UPGRADE_AUTHORITY}))"));
+    assert!(
+        svm.get_account(&config_pda()).is_none_or(|config| config.data.is_empty()),
+        "a stranger must not claim the config"
+    );
+}
+
+#[test]
+fn init_cannot_run_twice() {
+    let (mut svm, authority) = setup();
+
+    send(&mut svm, &authority, init_ix(&authority.pubkey()));
+    svm.expire_blockhash();
+
+    let tx = Transaction::new_signed_with_payer(
+        &[init_ix(&authority.pubkey())],
+        Some(&authority.pubkey()),
+        &[&authority],
+        svm.latest_blockhash(),
+    );
+    assert!(svm.send_transaction(tx).is_err(), "the config must only be created once");
 }
 
 #[test]

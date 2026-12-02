@@ -107,6 +107,12 @@ const root = rootNode(
                         defaultValue: pdaValueNode(pdaLinkNode('config')),
                     }),
                     instructionAccountNode({
+                        name: 'programData',
+                        isSigner: false,
+                        isWritable: false,
+                        docs: ["This program's ProgramData account; its upgrade authority must be the authority"],
+                    }),
+                    instructionAccountNode({
                         name: 'systemProgram',
                         defaultValue: publicKeyValueNode('11111111111111111111111111111111', 'systemProgram'),
                         isSigner: false,
@@ -116,7 +122,7 @@ const root = rootNode(
                 discriminators: [
                     constantDiscriminatorNode(constantValueNode(numberTypeNode('u8'), numberValueNode(0xf1))),
                 ],
-                docs: ['Initialize the config PDA account'],
+                docs: ['Initialize the config PDA account (the upgrade authority only)'],
             }),
             instructionNode({
                 name: 'blockWallet',
